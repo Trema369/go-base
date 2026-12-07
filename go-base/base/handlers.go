@@ -11,6 +11,7 @@ import (
 type ChatRequestBody struct {
 	Model    string        `json:"model"`
 	Messages []ChatMessage `json:"messages"`
+	State    *TutorState   `json:"state,omitempty"`
 	Uploads  []UploadFile  `json:"uploads"`
 }
 
@@ -80,8 +81,9 @@ func handleChat(client *CaimexClient, allowedModels []string, persona string) ht
 		}
 
 		applyUploads(&body)
+		messages := WithTutorState(body.State, PrependPersona(persona, body.Messages))
+		reply, err := client.Chat(body.Model, messages)
 
-		reply, err := client.Chat(body.Model, PrependPersona(persona, body.Messages))
 		if err != nil {
 			log.Printf("chat error: %v", err)
 			http.Error(w, "failed to get response from model", http.StatusBadGateway)
@@ -89,7 +91,7 @@ func handleChat(client *CaimexClient, allowedModels []string, persona string) ht
 		}
 
 		w.Header().Set("Content-Type", "application/json")
-		json.NewEncoder(w).Encode(map[string]string{"content": reply})
+		json.NewEncoder(w).Encode(reply)
 	}
 }
 
