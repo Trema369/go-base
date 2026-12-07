@@ -1,0 +1,90 @@
+package main
+
+import (
+	"encoding/json"
+	"log"
+	"net/http"
+	"slices"
+)
+
+type ChatRequestBody struct {
+	Model    string        `json:"model"`
+	Messages []ChatMessage `json:"messages"`
+}
+
+func handleModels(client *CaimexClient, allowedModels []string) http.HandlerFunc {
+	return func(w http.ResponseWriter, r *http.Request) {
+		if r.Method != http.MethodGet {
+			http.Error(w, "method not allowed", http.StatusMethodNotAllowed)
+			return
+		}
+
+		w.Header().Set("Content-Type", "application/json")
+		json.NewEncoder(w).Encode(map[string]any{"models": allowedModels})
+	}
+}
+
+func handleChat(client *CaimexClient, allowedModels []string, persona string) http.HandlerFunc {
+	return func(w http.ResponseWriter, r *http.Request) {
+		if r.Method != http.MethodPost {
+			http.Error(w, "method not allowed", http.StatusMethodNotAllowed)
+			return
+		}
+
+		var body ChatRequestBody
+		if err := json.NewDecoder(r.Body).Decode(&body); err != nil {
+			http.Error(w, "invalid request body", http.StatusBadRequest)
+			return
+		}
+
+		if body.Model == "" || len(body.Messages) == 0 {
+			http.Error(w, "model and messages are required", http.StatusBadRequest)
+			return
+		}
+
+		if !slices.Contains(allowedModels, body.Model) {
+			http.Error(w, "model not allowed", http.StatusForbidden)
+			return
+		}
+
+		reply, err := client.Chat(body.Model, PrependPersona(persona, body.Messages))
+		if err != nil {
+			log.Printf("chat error: %v", err)
+			http.Error(w, "failed to get response from model", http.StatusBadGateway)
+			return
+		}
+
+		w.Header().Set("Content-Type", "application/json")
+		json.NewEncoder(w).Encode(map[string]string{"content": reply})
+	}
+}
+
+func handleChatStream(client *CaimexClient, allowedModels []string, persona string) http.HandlerFunc {
+	return func(w http.ResponseWriter, r *http.Request) {
+		if r.Method != http.MethodPost {
+			http.Error(w, "method not allowed", http.StatusMethodNotAllowed)
+			return
+		}
+
+		var body ChatRequestBody
+		if err := json.NewDecoder(r.Body).Decode(&body); err != nil {
+			http.Error(w, "invalid request body", http.StatusBadRequest)
+			return
+		}
+
+		if body.Model == "" || len(body.Messages) == 0 {
+			http.Error(w, "model and messages are required", http.StatusBadRequest)
+			return
+		}
+
+		if !slices.Contains(allowedModels, body.Model) {
+			http.Error(w, "model not allowed", http.StatusForbidden)
+			return
+		}
+
+		if err := client.ChatStream(body.Model, PrependPersona(persona, body.Messages), w); err != nil {
+			log.Printf("stream error: %v", err)
+			// Headers may already be sent, so just log
+		}
+	}
+}
