@@ -1,12 +1,14 @@
 package main
 
 import (
+	"crypto/sha256"
 	"encoding/base64"
 	"fmt"
 	"os"
 	"os/exec"
 	"path/filepath"
 	"strings"
+	"sync"
 )
 
 type UploadFile struct {
@@ -76,12 +78,20 @@ func extractPDFText(path string) (string, error) {
 	return strings.Join(texts, "\n\n"), nil
 }
 
+var ocrCache sync.Map // [32]byte -> string
+
 func extractUploads(uploads []UploadFile) []ocrUploadResult {
 	results := make([]ocrUploadResult, 0, len(uploads))
 	for _, u := range uploads {
 		data, err := decodeUploadData(u.Data)
 		if err != nil {
 			results = append(results, ocrUploadResult{Name: u.Name, Err: fmt.Errorf("invalid base64: %w", err)})
+			continue
+		}
+
+		key := sha256.Sum256(data)
+		if cached, ok := ocrCache.Load(key); ok {
+			results = append(results, ocrUploadResult{Name: u.Name, Text: cached.(string)})
 			continue
 		}
 
@@ -103,6 +113,9 @@ func extractUploads(uploads []UploadFile) []ocrUploadResult {
 
 		text, ocrErr := extractText(name)
 		os.Remove(name)
+		if ocrErr == nil {
+			ocrCache.Store(key, text)
+		}
 		results = append(results, ocrUploadResult{Name: u.Name, Text: text, Err: ocrErr})
 	}
 	return results

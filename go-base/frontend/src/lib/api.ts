@@ -3,6 +3,12 @@
 export interface Message {
     role: 'user' | 'assistant';
     content: string;
+    uploads?: {
+        name: string;
+        mime: string;
+        /** Base64-encoded file contents (data URL prefix stripped). */
+        data: string;
+    }[];
 }
 
 /** Session state the UI tracks and sends back so the model can follow the persona's rules. */
