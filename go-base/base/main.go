@@ -4,6 +4,7 @@ import (
 	"log"
 	"net/http"
 	"os"
+	"strings"
 
 	"github.com/joho/godotenv"
 )
@@ -13,6 +14,8 @@ type Config struct {
 	BaseURL    string
 	Port       string
 	PersonaDir string
+	Problems   string
+	StatsFile  string
 }
 
 func loadConfig() Config {
@@ -25,6 +28,8 @@ func loadConfig() Config {
 		BaseURL:    os.Getenv("CAIMEX_BASE_URL"),
 		Port:       os.Getenv("PORT"),
 		PersonaDir: os.Getenv("PERSONA_DIR"),
+		Problems:   os.Getenv("PROBLEMS_FILE"),
+		StatsFile:  os.Getenv("STATS_FILE"),
 	}
 
 	if cfg.APIKey == "" {
@@ -38,6 +43,12 @@ func loadConfig() Config {
 	}
 	if cfg.PersonaDir == "" {
 		cfg.PersonaDir = "personas"
+	}
+	if cfg.StatsFile == "" {
+		cfg.StatsFile = "data/stats.json"
+	}
+	if cfg.Problems == "" {
+		cfg.Problems = "base/practice_problems.jsonl"
 	}
 
 	return cfg
@@ -60,10 +71,25 @@ func main() {
 		log.Printf("loaded persona from %s (%d bytes)", cfg.PersonaDir, len(persona))
 	}
 
+	// The problem reference rides along with the persona as part of the system prompt.
+	problems := LoadProblems(cfg.Problems)
+	if ref := ProblemsReference(problems); ref != "" {
+		persona = strings.TrimSpace(persona + "\n\n" + ref)
+		log.Printf("loaded %d reference problems from %s", len(problems), cfg.Problems)
+	}
+
+	stats, err := NewStatsStore(cfg.StatsFile)
+	if err != nil {
+		log.Fatalf("could not load stats: %v", err)
+	}
+
 	mux := http.NewServeMux()
 	mux.HandleFunc("/api/models", handleModels(client, models))
 	mux.HandleFunc("/api/chat", handleChat(client, models, persona))
 	mux.HandleFunc("/api/chat/stream", handleChatStream(client, models, persona))
+	mux.HandleFunc("/api/stats", handleStats(stats))
+	mux.HandleFunc("/api/stats/questions", handleStatsQuestion(stats))
+	mux.HandleFunc("/api/stats/scores", handleStatsScore(stats))
 
 	log.Printf("server starting on :%s", cfg.Port)
 	if err := http.ListenAndServe(":"+cfg.Port, mux); err != nil {

@@ -1,0 +1,24 @@
+{
+  "questions": [
+    {
+      "question": "Solve 4x + 14 = 126",
+      "difficulty": "medium",
+      "hints": 0,
+      "tries": 4,
+      "time_seconds": 37,
+      "correct": false,
+      "outcome": "out_of_points",
+      "at": "2026-12-07T12:31:53.658811557Z"
+    }
+  ],
+  "scores": [
+    {
+      "name": "taida",
+      "score": 0,
+      "difficulty": "medium",
+      "questions": 1,
+      "correct": 0,
+      "at": "2026-12-07T12:31:53.66730528Z"
+    }
+  ]
+}

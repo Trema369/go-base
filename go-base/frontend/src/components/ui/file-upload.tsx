@@ -316,9 +316,14 @@ export const FileUploadClearTrigger = (
 
 export const FileUploadRootProvider = (
   props: React.ComponentProps<typeof ArkFileUpload.RootProvider>
-) => (
-  <ArkFileUpload.RootProvider
-    data-slot="file-upload-root-provider"
-    {...props}
-  />
-);
+) => {
+  const { children, ...rest } = props;
+
+  return (
+    <ArkFileUpload.RootProvider data-slot="file-upload-root-provider" {...rest}>
+      {children}
+      {/* Needed for FileUploadTrigger to open the file picker, as in FileUpload. */}
+      <ArkFileUpload.HiddenInput />
+    </ArkFileUpload.RootProvider>
+  );
+};

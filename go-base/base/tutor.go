@@ -127,6 +127,10 @@ func toSeconds(v any) int {
 	return 0
 }
 
+// MaxFailedAttempts is how many wrong answers on one question end the game.
+// It must match MAX_FAILED_ATTEMPTS in frontend/src/lib/game.ts.
+const MaxFailedAttempts = 5
+
 // WithTutorState appends a system note describing the session state so the
 // model can apply the persona's rules. A nil state leaves messages unchanged.
 func WithTutorState(state *TutorState, messages []ChatMessage) []ChatMessage {
@@ -134,11 +138,20 @@ func WithTutorState(state *TutorState, messages []ChatMessage) []ChatMessage {
 		return messages
 	}
 	note := fmt.Sprintf(
-		"Session state from the app: hints used so far: %d; failed attempts so far: %d; correct answers so far: %d.",
-		state.HintsUsed, state.FailedAttempts, state.CorrectAnswers,
+		"Session state from the app: hints used on this question: %d; failed attempts on this question: %d of %d; correct answers so far: %d.",
+		state.HintsUsed, state.FailedAttempts, MaxFailedAttempts, state.CorrectAnswers,
 	)
 	if state.TimedOut {
-		note += " The student ran out of time on the previous question; treat it as a failed attempt."
+		note += " The student ran out of time on the previous question."
 	}
+	if state.FailedAttempts >= MaxFailedAttempts-1 {
+		note += fmt.Sprintf(
+			" If the student's latest answer is also wrong, that is failed attempt %d and the game ends:"+
+				" mark it wrong and give your thorough explanation now (concept, full method on a similar example"+
+				" with different numbers, where their attempts went wrong), stopping before the final step of their question.",
+			MaxFailedAttempts,
+		)
+	}
+	note += " Reminder: never reveal the correct answer, in any form."
 	return append(messages, ChatMessage{Role: "system", Content: note})
 }

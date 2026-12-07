@@ -9,6 +9,7 @@ import (
 	"path/filepath"
 	"strings"
 	"sync"
+	"unicode/utf8"
 )
 
 type UploadFile struct {
@@ -31,13 +32,30 @@ func extractText(path string) (string, error) {
 	return ocrImage(path)
 }
 
+// textExts are uploads read as plain text instead of being OCR'd.
+var textExts = map[string]bool{
+	".md": true, ".markdown": true, ".txt": true, ".csv": true, ".json": true, ".tex": true,
+}
+
+// isTextUpload reports whether an upload is a text document (e.g. Markdown)
+// whose bytes can be used as-is.
+func isTextUpload(u UploadFile, data []byte) bool {
+	mime := strings.ToLower(u.Mime)
+	isText := strings.HasPrefix(mime, "text/") || textExts[strings.ToLower(filepath.Ext(u.Name))]
+	return isText && utf8.Valid(data)
+}
+
 func ocrImage(path string) (string, error) {
 	cmd := exec.Command("tesseract", path, "stdout", "-l", "eng")
 	out, err := cmd.Output()
 
 	if err != nil {
 		if ee, ok := err.(*exec.ExitError); ok {
-			return "", fmt.Errorf("tesseract failed: %s", strings.TrimSpace(string(ee.Stderr)))
+			msg := strings.TrimSpace(string(ee.Stderr))
+			if strings.Contains(msg, "traineddata") {
+				msg += " (install the English OCR data, e.g. `pacman -S tesseract-data-eng` or `apt install tesseract-ocr-eng`)"
+			}
+			return "", fmt.Errorf("tesseract failed: %s", msg)
 		}
 		return "", err
 	}
@@ -45,7 +63,18 @@ func ocrImage(path string) (string, error) {
 	return strings.TrimSpace(string(out)), nil
 }
 
+// extractPDFText uses the PDF's embedded text when it has some, and only
+// falls back to rendering pages and OCR-ing them for scanned PDFs.
 func extractPDFText(path string) (string, error) {
+	if out, err := exec.Command("pdftotext", "-layout", path, "-").Output(); err == nil {
+		if text := strings.TrimSpace(string(out)); text != "" {
+			return text, nil
+		}
+	}
+	return ocrPDF(path)
+}
+
+func ocrPDF(path string) (string, error) {
 	dir, err := os.MkdirTemp("", "go-base-ocr-pdf-*")
 
 	if err != nil {
@@ -86,6 +115,11 @@ func extractUploads(uploads []UploadFile) []ocrUploadResult {
 		data, err := decodeUploadData(u.Data)
 		if err != nil {
 			results = append(results, ocrUploadResult{Name: u.Name, Err: fmt.Errorf("invalid base64: %w", err)})
+			continue
+		}
+
+		if isTextUpload(u, data) {
+			results = append(results, ocrUploadResult{Name: u.Name, Text: strings.TrimSpace(string(data))})
 			continue
 		}
 
@@ -149,6 +183,8 @@ func extForUpload(u UploadFile) string {
 		return ".pdf"
 	case "text/plain":
 		return ".txt"
+	case "text/markdown":
+		return ".md"
 	}
 
 	return ""

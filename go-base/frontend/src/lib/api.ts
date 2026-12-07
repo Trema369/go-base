@@ -69,24 +69,62 @@ export async function sendChat(
     return res.json();
 }
 
-/**
- * Returns the next session state after a reply arrives.
- * A failed attempt is counted only when the model judged an answer: not a
- * hint, not a new question, and not a success. A correct answer resets the
- * failed-attempt count.
- */
-export function applyReply(state: TutorState, reply: ChatReply): TutorState {
-    // Whatever timeout was pending has now been reported to the model.
-    const next = { ...state, timed_out: false };
-    if (!reply.structured) return next;
+// ---- Statistics ----
 
-    if (reply.used_hint) next.hints_used += 1;
+export type Outcome = 'correct' | 'timed_out' | 'out_of_tries' | 'out_of_points';
 
-    if (reply.success) {
-        next.correct_answers += 1;
-        next.failed_attempts = 0;
-    } else if (!reply.used_hint && !reply.is_question) {
-        next.failed_attempts += 1;
-    }
-    return next;
+/** One finished question in the all-time history. */
+export interface QuestionRecord {
+    question: string;
+    difficulty: string;
+    hints: number;
+    tries: number;
+    time_seconds: number;
+    correct: boolean;
+    outcome: Outcome;
+    /** ISO timestamp set by the server. */
+    at: string;
+}
+
+/** One finished game on the leaderboard. */
+export interface ScoreRecord {
+    name: string;
+    score: number;
+    difficulty: string;
+    questions: number;
+    correct: number;
+    at: string;
+}
+
+export interface Stats {
+    /** Newest first. */
+    questions: QuestionRecord[];
+    /** Top scores, highest first. */
+    leaderboard: ScoreRecord[];
+}
+
+/** Retrieves the all-time question history and the leaderboard. */
+export async function fetchStats(): Promise<Stats> {
+    const res = await fetch('/api/stats');
+    if (!res.ok) throw new Error(await errorText(res));
+    return res.json();
+}
+
+async function postJSON(url: string, body: unknown): Promise<void> {
+    const res = await fetch(url, {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify(body),
+    });
+    if (!res.ok) throw new Error(await errorText(res));
+}
+
+/** Saves a finished question to the history. */
+export function recordQuestion(q: Omit<QuestionRecord, 'at' | 'correct'>): Promise<void> {
+    return postJSON('/api/stats/questions', q);
+}
+
+/** Saves a finished game's score to the leaderboard. */
+export function recordScore(s: Omit<ScoreRecord, 'at'>): Promise<void> {
+    return postJSON('/api/stats/scores', s);
 }
