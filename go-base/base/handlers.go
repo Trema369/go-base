@@ -84,7 +84,6 @@ func handleChatStream(client *CaimexClient, allowedModels []string, persona stri
 
 		if err := client.ChatStream(body.Model, PrependPersona(persona, body.Messages), w); err != nil {
 			log.Printf("stream error: %v", err)
-			// Headers may already be sent, so just log
 		}
 	}
 }

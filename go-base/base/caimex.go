@@ -9,8 +9,6 @@ import (
 	"time"
 )
 
-// --- Request/Response types (OpenAI-compatible) ---
-
 type ChatMessage struct {
 	Role    string `json:"role"`
 	Content string `json:"content"`
@@ -39,8 +37,6 @@ type Model struct {
 type ModelsResponse struct {
 	Data []Model `json:"data"`
 }
-
-// --- Caimex client ---
 
 type CaimexClient struct {
 	BaseURL    string
@@ -155,7 +151,6 @@ func (c *CaimexClient) ChatStream(model string, messages []ChatMessage, w http.R
 		return fmt.Errorf("stream endpoint returned %d: %s", res.StatusCode, raw)
 	}
 
-	// Pass through SSE events from Caimex to the browser
 	w.Header().Set("Content-Type", "text/event-stream")
 	w.Header().Set("Cache-Control", "no-cache")
 	w.Header().Set("Connection", "keep-alive")

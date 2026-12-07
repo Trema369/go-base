@@ -7,9 +7,6 @@ import (
 	"strings"
 )
 
-// LoadPersona reads all .md files from the given directory and concatenates
-// them into a single system prompt. Returns "" if the directory doesn't exist
-// or contains no .md files.
 func LoadPersona(dir string) string {
 	entries, err := os.ReadDir(dir)
 	if err != nil {
@@ -39,8 +36,6 @@ func LoadPersona(dir string) string {
 	return strings.Join(parts, "\n\n")
 }
 
-// PrependPersona returns messages with a system message prepended if persona
-// is non-empty. If persona is empty, returns messages unchanged.
 func PrependPersona(persona string, messages []ChatMessage) []ChatMessage {
 	if persona == "" {
 		return messages
