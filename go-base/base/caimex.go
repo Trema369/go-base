@@ -14,15 +14,10 @@ type ChatMessage struct {
 	Content string `json:"content"`
 }
 
-type ResponseFormat struct {
-	Type string `json:"type"`
-}
-
 type ChatRequest struct {
-	Model          string          `json:"model"`
-	Messages       []ChatMessage   `json:"messages"`
-	Stream         bool            `json:"stream,omitempty"`
-	ResponseFormat *ResponseFormat `json:"response_format,omitempty"`
+	Model    string        `json:"model"`
+	Messages []ChatMessage `json:"messages"`
+	Stream   bool          `json:"stream,omitempty"`
 }
 
 type ChatChoice struct {
@@ -89,44 +84,43 @@ func (c *CaimexClient) ListModels() ([]string, error) {
 	return ids, nil
 }
 
-func (c *CaimexClient) Chat(model string, messages []ChatMessage) (TutorReply, error) {
+func (c *CaimexClient) Chat(model string, messages []ChatMessage) (string, error) {
 	body, err := json.Marshal(ChatRequest{
-		Model:          model,
-		Messages:       messages,
-		ResponseFormat: &ResponseFormat{Type: "json_object"},
+		Model:    model,
+		Messages: messages,
 	})
 	if err != nil {
-		return TutorReply{}, err
+		return "", err
 	}
 
 	req, err := http.NewRequest("POST", c.BaseURL+"/chat/completions", bytes.NewReader(body))
 	if err != nil {
-		return TutorReply{}, err
+		return "", err
 	}
 	req.Header.Set("Authorization", "Bearer "+c.APIKey)
 	req.Header.Set("Content-Type", "application/json")
 
 	res, err := c.HTTPClient.Do(req)
 	if err != nil {
-		return TutorReply{}, err
+		return "", err
 	}
 	defer res.Body.Close()
 
 	if res.StatusCode != http.StatusOK {
 		raw, _ := io.ReadAll(res.Body)
-		return TutorReply{}, fmt.Errorf("chat endpoint returned %d: %s", res.StatusCode, raw)
+		return "", fmt.Errorf("chat endpoint returned %d: %s", res.StatusCode, raw)
 	}
 
 	var resp ChatResponse
 	if err := json.NewDecoder(res.Body).Decode(&resp); err != nil {
-		return TutorReply{}, err
+		return "", err
 	}
 
 	if len(resp.Choices) == 0 {
-		return TutorReply{}, fmt.Errorf("no choices in response")
+		return "", fmt.Errorf("no choices in response")
 	}
 
-	return ParseTutorReply(resp.Choices[0].Message.Content), nil
+	return resp.Choices[0].Message.Content, nil
 }
 
 func (c *CaimexClient) ChatStream(model string, messages []ChatMessage, w http.ResponseWriter) error {
@@ -135,8 +129,6 @@ func (c *CaimexClient) ChatStream(model string, messages []ChatMessage, w http.R
 		Messages: messages,
 		Stream:   true,
 	})
-
-	fmt.Printf("body: %s", string(body))
 	if err != nil {
 		return err
 	}
