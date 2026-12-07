@@ -54,6 +54,8 @@ export type GameAction =
     | { type: 'REPLY'; reply: ChatReply }
     /** The overlay was closed: next challenge, or end of game on game over. */
     | { type: 'DISMISS_RESULT' }
+    /** After game over: start a fresh game at the same difficulty. */
+    | { type: 'NEXT_GAME' }
     | { type: 'RESET' };
 
 export const initialGameState: GameState = {
@@ -163,6 +165,11 @@ export function gameReducer(state: GameState, action: GameAction): GameState {
                 attempts: 0,
                 tutor: { ...state.tutor, hints_used: 0, failed_attempts: 0 },
             };
+
+        case 'NEXT_GAME':
+            return state.difficulty
+                ? gameReducer(state, { type: 'SELECT_DIFFICULTY', difficulty: state.difficulty })
+                : state;
 
         case 'RESET':
             return initialGameState;

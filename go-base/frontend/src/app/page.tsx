@@ -53,6 +53,8 @@ interface Message {
   uploads: Upload[];
   /** Local error notice: shown, but never sent to the model. */
   error?: boolean;
+  /** Marks the start of a new game in the chat; earlier messages aren't sent to the model. */
+  divider?: boolean;
 }
 
 /** Images, PDFs and Markdown/text. Extensions cover browsers that give .md files no MIME type. */
@@ -185,6 +187,7 @@ export default function Home() {
   const fileUpload = useFileUpload({ accept: ACCEPTED_FILES, maxFiles: 24 });
   const files = fileUpload.acceptedFiles;
   const scrollRef = useRef<HTMLDivElement>(null);
+  const inputRef = useRef<HTMLInputElement>(null);
   // False once the user scrolls up to read older messages, so new ones don't yank them down.
   const stickToBottom = useRef(true);
   // Stats bookkeeping for the current question and game.
@@ -287,13 +290,7 @@ export default function Home() {
 
   async function sendMessage() {
     const text = input.trim();
-    if (
-      (!text && files.length === 0) ||
-      loading ||
-      !difficulty ||
-      result ||
-      finished
-    )
+    if ((!text && files.length === 0) || loading || !difficulty || result)
       return;
 
     let uploads: Upload[];
@@ -320,8 +317,22 @@ export default function Home() {
       };
     }
 
+    // After game over, a new message starts a new game at the same difficulty.
+    // The previous game's score was already saved when it ended.
+    let tutorState = tutor;
+    let previous = messages;
+    if (finished) {
+      dispatch({ type: "NEXT_GAME" });
+      tutorState = gameReducer(game, { type: "NEXT_GAME" }).tutor;
+      gameTally.current = { questions: 0, correct: 0, scoreSaved: false };
+      previous = [
+        ...messages,
+        { role: "assistant", content: "New game", uploads: [], divider: true },
+      ];
+    }
+
     const userMsg: Message = { role: "user", content: text, uploads };
-    const updated = [...messages, userMsg];
+    const updated = [...previous, userMsg];
     setMessages(updated);
     setInput("");
     fileUpload.clearFiles();
@@ -330,10 +341,13 @@ export default function Home() {
     dispatch({ type: "STOP_TIMER" }); // the student answered, so stop the clock
 
     try {
+      // Only this game's messages go to the model.
+      const gameStart = updated.findLastIndex((m) => m.divider) + 1;
       const history = updated
+        .slice(gameStart)
         .filter((m) => !m.error)
         .map(({ role, content, uploads }) => ({ role, content, uploads }));
-      const reply = await sendChat(selectedModel, history, tutor);
+      const reply = await sendChat(selectedModel, history, tutorState);
       setMessages([
         ...updated,
         { role: "assistant", content: reply.content, uploads: [] },
@@ -511,7 +525,16 @@ export default function Home() {
           )}
 
           {messages.map((msg, i) =>
-            msg.role === "user" ? (
+            msg.divider ? (
+              <div
+                key={i}
+                className="flex items-center gap-3 text-xs text-muted-foreground"
+              >
+                <div className="h-px flex-1 bg-border" />
+                {msg.content}
+                <div className="h-px flex-1 bg-border" />
+              </div>
+            ) : msg.role === "user" ? (
               <div key={i} className="flex flex-col items-end gap-2 self-end">
                 <SentAttachments uploads={msg.uploads} />
                 {msg.content && (
@@ -555,15 +578,7 @@ export default function Home() {
       {/* Input bar: pinned */}
       <div className="shrink-0 px-4 pb-4 pt-1">
         <div className="mx-auto max-w-3xl">
-          {finished ? (
-            <div className="flex items-center justify-between gap-3 rounded-2xl border bg-muted/40 px-4 py-3">
-              <p className="text-sm text-muted-foreground">
-                Game over. Read the explanation above, then try again.
-              </p>
-              <Button onClick={newGame}>Play again</Button>
-            </div>
-          ) : (
-            <FileUploadRootProvider value={fileUpload}>
+          <FileUploadRootProvider value={fileUpload}>
               <form
                 onSubmit={(e) => {
                   e.preventDefault();
@@ -581,9 +596,14 @@ export default function Home() {
                     <Paperclip className="size-4" />
                   </FileUploadTrigger>
                   <Input
+                    ref={inputRef}
                     value={input}
                     onChange={(e) => setInput(e.target.value)}
-                    placeholder="Ask a question or type your answer…"
+                    placeholder={
+                      finished
+                        ? "Game over. Ask a new question to start a new game…"
+                        : "Ask a question or type your answer…"
+                    }
                     disabled={loading}
                     className="h-9 flex-1 border-0 bg-transparent px-1 shadow-none focus-visible:ring-0 dark:bg-transparent"
                   />
@@ -604,13 +624,17 @@ export default function Home() {
                 </p>
               )}
             </FileUploadRootProvider>
-          )}
         </div>
       </div>
 
       <ResultOverlay
         result={result}
         onDismiss={() => dispatch({ type: "DISMISS_RESULT" })}
+        onType={(char) => {
+          dispatch({ type: "DISMISS_RESULT" });
+          setInput((prev) => prev + char);
+        }}
+        returnFocusTo={inputRef}
       />
     </div>
   );
