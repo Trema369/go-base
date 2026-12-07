@@ -25,7 +25,13 @@ import {
 } from "@/components/ui/select";
 import { ResultOverlay } from "@/components/result-overlay";
 import { StatsView } from "@/components/stats-view";
-import { fetchModels, recordQuestion, recordScore, sendChat, type Outcome } from "@/lib/api";
+import {
+  fetchModels,
+  recordQuestion,
+  recordScore,
+  sendChat,
+  type Outcome,
+} from "@/lib/api";
 import {
   DIFFICULTY_CONFIG,
   MAX_FAILED_ATTEMPTS,
@@ -57,7 +63,10 @@ const ACCEPTED_FILES = {
   "text/plain": [".txt"],
 };
 
-const EXAMPLES = ["Solve 4x + 14 = 126", "Work out 0.5 x 0.5"];
+const EXAMPLES = ["Solve 4x + 14 = 126", "Work out 0.5 x 0.5", "What is the value of (15 - 3 * 2) + 24 / 4?",
+  "If 4x - 5 = 2(x + 6), what is the value of x?",
+  "What is the area of a circle with a radius of 7 cm? (Use π ≈ 3.14)",
+  "A bag contains 3 red marbles and 5 blue marbles. What is the probability of randomly picking a red marble?"];
 
 function readUpload(file: File): Promise<Upload> {
   return new Promise((resolve, reject) => {
@@ -137,10 +146,19 @@ function SentAttachments({ uploads }: { uploads: Upload[] }) {
 }
 
 /** One status-line item: a plain text label next to its value. */
-function Stat({ label, value, className }: { label: string; value: React.ReactNode; className?: string }) {
+function Stat({
+  label,
+  value,
+  className,
+}: {
+  label: string;
+  value: React.ReactNode;
+  className?: string;
+}) {
   return (
     <span className={cn("whitespace-nowrap", className)}>
-      {label} <span className="font-medium tabular-nums text-foreground">{value}</span>
+      {label}{" "}
+      <span className="font-medium tabular-nums text-foreground">{value}</span>
     </span>
   );
 }
@@ -152,7 +170,16 @@ export default function Home() {
   const [input, setInput] = useState("");
   const [loading, setLoading] = useState(false);
   const [game, dispatch] = useReducer(gameReducer, initialGameState);
-  const { tutor, attempts, timeLeft, timeTotal, result, difficulty, points, finished } = game;
+  const {
+    tutor,
+    attempts,
+    timeLeft,
+    timeTotal,
+    result,
+    difficulty,
+    points,
+    finished,
+  } = game;
   const [view, setView] = useState<"game" | "stats">("game");
   const [playerName, setPlayerName] = useState("");
   const fileUpload = useFileUpload({ accept: ACCEPTED_FILES, maxFiles: 24 });
@@ -207,7 +234,9 @@ export default function Home() {
         difficulty,
         hints: tutor.hints_used,
         tries: attempts,
-        time_seconds: Math.round((Date.now() - question.current.startedAt) / 1000),
+        time_seconds: Math.round(
+          (Date.now() - question.current.startedAt) / 1000,
+        ),
         outcome,
       }).catch((err) => console.error("could not save question stats", err));
       gameTally.current.questions += 1;
@@ -228,7 +257,8 @@ export default function Home() {
 
   function handleListScroll(e: React.UIEvent<HTMLDivElement>) {
     const el = e.currentTarget;
-    stickToBottom.current = el.scrollHeight - el.scrollTop - el.clientHeight < 80;
+    stickToBottom.current =
+      el.scrollHeight - el.scrollTop - el.clientHeight < 80;
   }
 
   /** Saves the current game's score once, if any question was finished. */
@@ -257,7 +287,14 @@ export default function Home() {
 
   async function sendMessage() {
     const text = input.trim();
-    if ((!text && files.length === 0) || loading || !difficulty || result || finished) return;
+    if (
+      (!text && files.length === 0) ||
+      loading ||
+      !difficulty ||
+      result ||
+      finished
+    )
+      return;
 
     let uploads: Upload[];
     try {
@@ -265,7 +302,12 @@ export default function Home() {
     } catch {
       setMessages((m) => [
         ...m,
-        { role: "assistant", content: "Couldn't read one of the attached files.", uploads: [], error: true },
+        {
+          role: "assistant",
+          content: "Couldn't read one of the attached files.",
+          uploads: [],
+          error: true,
+        },
       ]);
       return;
     }
@@ -292,7 +334,10 @@ export default function Home() {
         .filter((m) => !m.error)
         .map(({ role, content, uploads }) => ({ role, content, uploads }));
       const reply = await sendChat(selectedModel, history, tutor);
-      setMessages([...updated, { role: "assistant", content: reply.content, uploads: [] }]);
+      setMessages([
+        ...updated,
+        { role: "assistant", content: reply.content, uploads: [] },
+      ]);
       dispatch({ type: "REPLY", reply });
     } catch (err) {
       setMessages([
@@ -318,16 +363,14 @@ export default function Home() {
       <main className="flex h-dvh flex-col items-center justify-center bg-background p-4">
         <div className="flex w-full max-w-lg flex-col items-center gap-8 text-center">
           <div className="flex flex-col items-center gap-3">
-            <h1 className="text-2xl font-semibold tracking-tight">Maths Tutor</h1>
-            <p className="max-w-sm text-sm text-muted-foreground">
-              Ask a question and work it out with hints. Points carry across questions;{" "}
-              {MAX_FAILED_ATTEMPTS} wrong answers on one question ends the game.
-            </p>
+            <h1 className="text-2xl font-semibold tracking-tight">
+              Maths Tutor
+            </h1>
           </div>
           <Input
             value={playerName}
             onChange={(e) => setPlayerName(e.target.value)}
-            placeholder="Your name (for the leaderboard)"
+            placeholder="Your name"
             maxLength={40}
             className="max-w-xs text-center"
           />
@@ -338,21 +381,21 @@ export default function Home() {
                 <Button
                   key={d}
                   variant="outline"
-                  className="h-auto flex-col items-start gap-1 rounded-xl p-4 text-left hover:border-foreground/30"
-                  onClick={() => dispatch({ type: "SELECT_DIFFICULTY", difficulty: d })}
+                  className="h-auto flex-col gap-1 rounded-xl p-4 text-left hover:border-foreground/30 text-base font-medium inline-flex items-center justify-center"
+                  onClick={() =>
+                    dispatch({ type: "SELECT_DIFFICULTY", difficulty: d })
+                  }
                 >
-                  <span className="text-base font-medium">{c.label}</span>
-                  <span className="text-xs font-normal text-muted-foreground">
-                    Start with {c.startingPoints} pts
-                  </span>
-                  <span className="text-xs font-normal text-muted-foreground tabular-nums">
-                    +{c.correct} right · −{c.wrong} wrong
-                  </span>
+                  {c.label}
                 </Button>
               );
             })}
           </div>
-          <Button variant="link" className="text-muted-foreground" onClick={() => setView("stats")}>
+          <Button
+            variant="link"
+            className="text-muted-foreground"
+            onClick={() => setView("stats")}
+          >
             Statistics
           </Button>
         </div>
@@ -361,7 +404,8 @@ export default function Home() {
   }
 
   const lowTime = timeLeft !== null && timeLeft <= 10;
-  const timePct = timeLeft !== null && timeTotal > 0 ? (timeLeft / timeTotal) * 100 : 0;
+  const timePct =
+    timeLeft !== null && timeTotal > 0 ? (timeLeft / timeTotal) * 100 : 0;
   const canSend = !loading && (input.trim() !== "" || files.length > 0);
 
   return (
@@ -369,10 +413,18 @@ export default function Home() {
       {/* Top bar: pinned */}
       <header className="shrink-0 border-b">
         <div className="mx-auto flex h-14 max-w-3xl items-center justify-between gap-3 px-4">
-          <span className="truncate font-semibold tracking-tight">Maths Tutor</span>
+          <span className="truncate font-semibold tracking-tight">
+            Maths Tutor
+          </span>
           <div className="flex items-center gap-1.5">
-            <Select value={selectedModel} onValueChange={(v) => v && setSelectedModel(v)}>
-              <SelectTrigger className="h-8 w-[170px] text-xs" aria-label="Model">
+            <Select
+              value={selectedModel}
+              onValueChange={(v) => v && setSelectedModel(v)}
+            >
+              <SelectTrigger
+                className="h-8 w-[170px] text-xs"
+                aria-label="Model"
+              >
                 <SelectValue placeholder="Select model" />
               </SelectTrigger>
               <SelectContent>
@@ -393,20 +445,29 @@ export default function Home() {
         </div>
 
         <div className="mx-auto flex max-w-3xl flex-wrap items-center gap-x-5 gap-y-1 px-4 pb-2.5 text-xs text-muted-foreground">
-          <Stat label="Difficulty" value={DIFFICULTY_CONFIG[difficulty].label} />
+          <Stat
+            label="Difficulty"
+            value={DIFFICULTY_CONFIG[difficulty].label}
+          />
           <Stat label="Points" value={points} />
           <Stat label="Correct" value={tutor.correct_answers} />
           <Stat label="Hints" value={tutor.hints_used} />
           <Stat
             label="Wrong"
             value={`${tutor.failed_attempts}/${MAX_FAILED_ATTEMPTS}`}
-            className={cn(tutor.failed_attempts >= MAX_FAILED_ATTEMPTS - 2 && "text-destructive [&>span]:text-destructive")}
+            className={cn(
+              tutor.failed_attempts >= MAX_FAILED_ATTEMPTS - 2 &&
+                "text-destructive [&>span]:text-destructive",
+            )}
           />
           {timeLeft !== null && (
             <Stat
               label="Time left"
               value={`${timeLeft}s`}
-              className={cn("ml-auto", lowTime && "text-destructive [&>span]:text-destructive")}
+              className={cn(
+                "ml-auto",
+                lowTime && "text-destructive [&>span]:text-destructive",
+              )}
             />
           )}
         </div>
@@ -424,13 +485,15 @@ export default function Home() {
       </header>
 
       {/* Messages: the only scrolling region */}
-      <div className="min-h-0 flex-1 overflow-y-auto" onScroll={handleListScroll}>
+      <div
+        className="min-h-0 flex-1 overflow-y-auto"
+        onScroll={handleListScroll}
+      >
         <div className="mx-auto flex max-w-3xl flex-col gap-5 px-4 py-6">
           {messages.length === 0 && !loading && (
             <div className="flex flex-col items-center gap-4 py-20 text-center">
-              <p className="text-sm font-medium">Ask a maths question to begin</p>
-              <p className="max-w-xs text-xs text-muted-foreground">
-                Type it, or attach a photo, PDF or Markdown file. You&apos;ll get hints, never the answer.
+              <p className="text-sm font-medium">
+                Ask a question to begin
               </p>
               <div className="flex flex-wrap justify-center gap-2">
                 {EXAMPLES.map((ex) => (
@@ -462,7 +525,8 @@ export default function Home() {
                 <div
                   className={cn(
                     "whitespace-pre-wrap text-sm leading-relaxed",
-                    msg.error && "rounded-lg bg-destructive/10 px-3 py-2 text-destructive",
+                    msg.error &&
+                      "rounded-lg bg-destructive/10 px-3 py-2 text-destructive",
                   )}
                 >
                   {msg.content}
@@ -523,7 +587,13 @@ export default function Home() {
                     disabled={loading}
                     className="h-9 flex-1 border-0 bg-transparent px-1 shadow-none focus-visible:ring-0 dark:bg-transparent"
                   />
-                  <Button type="submit" size="icon-lg" className="rounded-xl" disabled={!canSend} aria-label="Send">
+                  <Button
+                    type="submit"
+                    size="icon-lg"
+                    className="rounded-xl"
+                    disabled={!canSend}
+                    aria-label="Send"
+                  >
                     <SendHorizonal />
                   </Button>
                 </div>
@@ -538,7 +608,10 @@ export default function Home() {
         </div>
       </div>
 
-      <ResultOverlay result={result} onDismiss={() => dispatch({ type: "DISMISS_RESULT" })} />
+      <ResultOverlay
+        result={result}
+        onDismiss={() => dispatch({ type: "DISMISS_RESULT" })}
+      />
     </div>
   );
 }
