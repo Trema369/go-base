@@ -5,11 +5,43 @@ import (
 	"log"
 	"net/http"
 	"slices"
+	"strings"
 )
 
 type ChatRequestBody struct {
 	Model    string        `json:"model"`
 	Messages []ChatMessage `json:"messages"`
+	Uploads  []UploadFile  `json:"uploads"`
+}
+
+func applyUploads(body *ChatRequestBody) {
+	if len(body.Uploads) == 0 {
+		return
+	}
+
+	for i := len(body.Messages) - 1; i >= 0; i-- {
+		if body.Messages[i].Role == "user" {
+			var sb strings.Builder
+			sb.WriteString(body.Messages[i].Content)
+
+			for _, r := range extractUploads(body.Uploads) {
+				sb.WriteString("\n\n[Text extracted from ")
+				sb.WriteString(r.Name)
+				sb.WriteString("]\n")
+
+				if r.Err != nil {
+					sb.WriteString("(OCR failed: ")
+					sb.WriteString(r.Err.Error())
+					sb.WriteString(")")
+				} else {
+					sb.WriteString(r.Text)
+				}
+			}
+
+			body.Messages[i].Content = sb.String()
+			return
+		}
+	}
 }
 
 func handleModels(client *CaimexClient, allowedModels []string) http.HandlerFunc {
@@ -47,6 +79,8 @@ func handleChat(client *CaimexClient, allowedModels []string, persona string) ht
 			return
 		}
 
+		applyUploads(&body)
+
 		reply, err := client.Chat(body.Model, PrependPersona(persona, body.Messages))
 		if err != nil {
 			log.Printf("chat error: %v", err)
@@ -81,6 +115,8 @@ func handleChatStream(client *CaimexClient, allowedModels []string, persona stri
 			http.Error(w, "model not allowed", http.StatusForbidden)
 			return
 		}
+
+		applyUploads(&body)
 
 		if err := client.ChatStream(body.Model, PrependPersona(persona, body.Messages), w); err != nil {
 			log.Printf("stream error: %v", err)
